@@ -21,14 +21,14 @@ const API_BODY = {
   object: "list",
   data: [
     { id: "claude-sonnet-4-6", object: "model", owned_by: "anthropic" },
-    { id: "gpt-5.4", object: "model", owned_by: "codex" },
+    { id: "openrouter/gpt-5.4", object: "model", owned_by: "openrouter" },
   ],
 };
 
 const OPENAI_SSE = [
-  'data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"gpt-5.4","choices":[{"index":0,"delta":{"role":"assistant","content":"pong"},"finish_reason":null}]}',
+  'data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"openrouter/gpt-5.4","choices":[{"index":0,"delta":{"role":"assistant","content":"pong"},"finish_reason":null}]}',
   "",
-  'data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"gpt-5.4","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}',
+  'data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"openrouter/gpt-5.4","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}',
   "",
   "data: [DONE]",
   "",
@@ -101,7 +101,7 @@ describe("pengepul wire round trip", () => {
 
   test("OpenAI Chat Completions wire reaches /v1/chat/completions", async () => {
     const message = await collect(
-      streamSimple(model("openai-completions", "gpt-5.4"), context, { apiKey: "sk-local-e2e" }),
+      streamSimple(model("openai-completions", "openrouter/gpt-5.4"), context, { apiKey: "sk-local-e2e" }),
     );
 
     expect(lastRoute).toBe("/v1/chat/completions");
@@ -139,7 +139,7 @@ describe("pengepul wire round trip", () => {
     // session that hops accounts mid-conversation keeps its cached prefix
     // instead of re-billing it.
     await collect(
-      streamSimple(model("openai-completions", "gpt-5.4"), context, {
+      streamSimple(model("openai-completions", "openrouter/gpt-5.4"), context, {
         apiKey: "sk-local-e2e",
         sessionId: "sess-pengepul-1",
       }),

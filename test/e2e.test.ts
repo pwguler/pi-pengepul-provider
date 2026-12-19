@@ -110,7 +110,7 @@ describe("pi-pengepul-provider end to end", () => {
     expect(claude?.input).toContain("image");
 
     const gpt = models.find((model) => model.id === "gpt-5.4");
-    expect(gpt?.api).toBe("openai-completions");
+    expect(gpt?.api).toBe("openai-responses");
     expect(gpt?.baseUrl).toBe(`${baseUrl}/v1`);
 
     // The multi-segment id resolved through a catalog shape, not a heuristic:

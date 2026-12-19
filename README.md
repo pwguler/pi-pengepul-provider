@@ -46,8 +46,10 @@ prefixed `pengepul/<id>`. To try it without installing, use
 - Discovers models from `GET /v1/models`, maps each to the right wire:
   - `claude-*` / `anthropic/*` and `owned_by: anthropic` → Anthropic Messages
     (`POST /v1/messages`),
-  - `gpt-*` / `o<N>` / `codex-*` and `<provider>/<model>` → OpenAI Chat
-    Completions (`POST /v1/chat/completions`).
+  - `codex/*`, bare `gpt-*`, `o<N>` and `codex-*` → OpenAI Responses SSE
+    (`POST /v1/responses`). Pi sends the relay key. Pengepul handles Codex OAuth.
+  - Other provider prefixes, including `openrouter/gpt-*`, use Chat Completions
+    (`POST /v1/chat/completions`).
 - Takes context window, max output, pricing, and image input from what the
   relay advertises (pengepul >= 0.6.0 sends `context_window`,
   `max_output_tokens`, `input_modalities`, `pricing`). Fields the relay omits
@@ -66,7 +68,7 @@ prefixed `pengepul/<id>`. To try it without installing, use
   network and a briefly absent relay is covered. The cached models are
   re-pointed at the relay base configured now, so moving the relay does not
   leave requests aimed at the old address.
-- Reuses pi's built-in stream functions for both wires — no custom transport.
+- Uses pi's built-in stream functions for all three dialects.
 - Registers no commands: pi refreshes the catalog on every startup.
 
 ## Configuration
@@ -107,13 +109,12 @@ PENGEPUL_BASE_URL=http://10.0.0.9:8317 PENGEPUL_API_KEY=sk-local-... pi
 ```
 
 Do not set `providers.pengepul.baseUrl` in `models.json`. pi applies that value
-to every model of the provider, which collapses the two wires onto one URL —
-Anthropic Messages traffic would be sent to `/v1` and Chat Completions traffic
-to `/`.
+to every model. Anthropic Messages needs the root URL. Both OpenAI dialects need
+the root URL with `/v1` appended.
 
 ## Prompt cache
 
-The upstream prompt cache is one entry per account and lives five minutes by
+The Anthropic prompt cache is per account and lives five minutes by
 default, so a conversation that waits longer than that pays for its whole prefix
 again — on a 700k-token Opus session, dollars per return, logged by the relay as
 a `cache_write` with a near-zero `cache_read`.

@@ -10,8 +10,8 @@
  *
  * The relay base lives on the credential as `baseUrl`, a field pi core does not
  * read. Per-model base URLs are derived from it, because pi applies a base URL
- * returned from `resolve()` to every model at once and pengepul's two wires need
- * different paths (`/` for Messages, `/v1` for Chat Completions).
+ * returned from `resolve()` to every model at once and the dialects need
+ * different paths (`/` for Messages, `/v1` for Chat Completions and Responses).
  */
 
 import type {
@@ -23,9 +23,10 @@ import type {
   Provider,
   ProviderAuthInteraction,
   ProviderStreams,
+  StreamOptions,
   RefreshModelsContext,
 } from "@earendil-works/pi-ai"
-import { anthropicMessagesApi, lazyStream, openAICompletionsApi } from "@earendil-works/pi-ai/compat"
+import { anthropicMessagesApi, lazyStream, openAICompletionsApi, openAIResponsesApi } from "@earendil-works/pi-ai/compat"
 
 import { API_KEY_ENV, RELAY_BASE_ENV } from "./config.ts"
 import {
@@ -75,7 +76,60 @@ function errorMessage(error: unknown): string {
 
 /** The `Api` union is open-ended, so narrow it before indexing by wire. */
 function isPengepulDialect(api: Api): api is PengepulDialect {
-  return api === "anthropic-messages" || api === "openai-completions"
+  return api === "anthropic-messages" || api === "openai-responses" || api === "openai-completions"
+}
+
+// The Responses SDK defaults function schemas to strict:false. Codex uses
+// null for unconstrained tools, including declarations inside additional_tools.
+function codexTools(value: unknown) {
+  if (!Array.isArray(value)) return
+  for (const tool of value) {
+    if (tool?.type === "function" && tool.strict === false) tool.strict = null
+  }
+}
+
+// A Codex turn starts with the first effort in the transcript. Only later
+// changes belong in input, so extending the conversation keeps its prefix.
+function codexInput(payload: object) {
+  if (!("input" in payload) || !Array.isArray(payload.input)) return
+  const reasoning = "reasoning" in payload ? payload.reasoning : undefined
+  let previous: string | undefined
+  payload.input = payload.input.filter((item) => {
+    if (item?.type === "additional_tools") codexTools(item.tools)
+    if (
+      item?.type !== "configuration_update" ||
+      typeof item.reasoning?.effort !== "string" ||
+      !reasoning || typeof reasoning !== "object" || !("effort" in reasoning)
+    ) return true
+    const effort = item.reasoning.effort
+    if (previous === effort) return false
+    const initial = previous === undefined
+    if (initial) reasoning.effort = effort
+    previous = effort
+    return !initial
+  })
+}
+
+// The Responses SDK accepts a relay key. Pi's Codex transport requires
+// the upstream OAuth token, which stays on the relay.
+function codexOptions<T extends StreamOptions>(model: Model<Api>, options?: T) {
+  if (model.api !== "openai-responses") return options
+  return {
+    ...options,
+    async onPayload(payload: unknown, target: Model<Api>) {
+      if (!payload || typeof payload !== "object") throw new Error("Expected a Responses request")
+      if ("tools" in payload) codexTools(payload.tools)
+      codexInput(payload)
+      const body = {
+        text: { verbosity: "low" },
+        tool_choice: "auto",
+        parallel_tool_calls: true,
+        include: ["reasoning.encrypted_content"],
+        ...payload,
+      }
+      return (await options?.onPayload?.(body, target)) ?? body
+    },
+  }
 }
 
 /**
@@ -117,6 +171,7 @@ export function createPengepulProvider(options: PengepulProviderOptions): Provid
   const streams: Record<PengepulDialect, ProviderStreams> = {
     "anthropic-messages": anthropicMessagesApi(),
     "openai-completions": openAICompletionsApi(),
+    "openai-responses": openAIResponsesApi(),
   }
 
   function streamsFor(model: Model<Api>): ProviderStreams | undefined {
@@ -248,13 +303,13 @@ export function createPengepulProvider(options: PengepulProviderOptions): Provid
     stream: (model, context, streamOptions) => {
       const implementation = streamsFor(model)
       return implementation
-        ? implementation.stream(model, context, streamOptions)
+        ? implementation.stream(model, context, codexOptions(model, streamOptions))
         : unsupported(model)
     },
     streamSimple: (model, context, streamOptions) => {
       const implementation = streamsFor(model)
       return implementation
-        ? implementation.streamSimple(model, context, streamOptions)
+        ? implementation.streamSimple(model, context, codexOptions(model, streamOptions))
         : unsupported(model)
     },
   }

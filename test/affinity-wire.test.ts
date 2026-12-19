@@ -7,7 +7,7 @@ import type { Context, Model } from "@earendil-works/pi-ai";
 import { modelsFromApiResponse, toPengepulModels } from "../extensions/models.ts";
 
 /**
- * Which cache-affinity signal pi actually puts on each dialect's wire.
+ * Cache affinity on the two legacy dialects. Codex has its own Responses fixture.
  *
  * The relay's `conversation_key` resolves a session header, then the body's
  * `prompt_cache_key`, then a hash of the cacheable prefix. Which of those
@@ -19,9 +19,9 @@ import { modelsFromApiResponse, toPengepulModels } from "../extensions/models.ts
  */
 
 const OPENAI_SSE = [
-  'data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"gpt-5.4","choices":[{"index":0,"delta":{"role":"assistant","content":"pong"},"finish_reason":null}]}',
+  'data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"openrouter/gpt-5.4","choices":[{"index":0,"delta":{"role":"assistant","content":"pong"},"finish_reason":null}]}',
   "",
-  'data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"gpt-5.4","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}',
+  'data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"openrouter/gpt-5.4","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}',
   "",
   "data: [DONE]",
   "",
@@ -46,7 +46,7 @@ const API_BODY = {
   object: "list",
   data: [
     { id: "claude-sonnet-4-6", object: "model", owned_by: "commandcode" },
-    { id: "gpt-5.4", object: "model", owned_by: "codex" },
+    { id: "openrouter/gpt-5.4", object: "model", owned_by: "openrouter" },
   ],
 };
 
@@ -106,7 +106,7 @@ describe("affinity signal on the wire", () => {
     // Both of the relay's first two rules hold here: the pinned header, and —
     // because the relay now reads it — `prompt_cache_key` as the fallback
     // spelling of the same identity.
-    await send("gpt-5.4");
+    await send("openrouter/gpt-5.4");
 
     expect(lastBody.prompt_cache_key).toBe(SESSION_ID);
     expect(lastBody.prompt_cache_retention).toBe("24h");

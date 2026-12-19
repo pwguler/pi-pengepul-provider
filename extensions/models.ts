@@ -44,6 +44,7 @@ export interface ModelCostRates {
 
 /** The metadata pi's builtin catalog carries for a model the relay advertises. */
 export interface BuiltinModelMeta {
+  responsesCompat?: Model<"openai-responses">["compat"]
   reasoning: boolean
   contextWindow: number
   maxTokens: number
@@ -64,6 +65,7 @@ export type BuiltinModelLookup = (id: string, dialect: PengepulDialect) => Built
 
 /** A pengepul model ready to become a pi model entry. */
 export interface PengepulModel {
+  responsesCompat?: Model<"openai-responses">["compat"]
   id: string
   name: string
   dialect: PengepulDialect
@@ -403,6 +405,7 @@ function toPengepulModel(
     name: displayName(id),
     dialect,
     reasoning,
+    ...(meta.responsesCompat ? { responsesCompat: meta.responsesCompat } : {}),
     input: [...meta.input],
     cost: { ...meta.cost },
     contextWindow: meta.contextWindow,
@@ -536,6 +539,7 @@ export interface PromptCacheTiers {
 /** The pi-ai model shapes this provider serves: one per dialect the relay speaks. */
 export type PengepulModelEntry = (
   | Model<"anthropic-messages">
+  | Model<"openai-responses">
   | Model<"openai-completions">
 ) & { promptCache?: PromptCacheTiers }
 
@@ -557,37 +561,14 @@ function sharedModelFields(model: PengepulModel, relayBase: string) {
   }
 }
 
-/**
- * The relay's prompt-cache affinity pin, on both wires.
- *
- * The relay's conversation_key resolves `x-claude-code-session-id`, then
- * `x-session-id`, then the body's `prompt_cache_key`, then a hash of the
- * cacheable prefix. pi emits one of those headers only for the `openrouter`
- * affinity format, and only when the send flag is set. Both auto-detected
- * defaults are wrong here: openai-completions picks `openai` (session_id +
- * x-client-request-id + x-session-affinity) and anthropic-messages picks
- * nothing at all. The header is the cheaper and more explicit of the two
- * signals and it outranks the body field, so the pin keeps a session's account
- * stable by the relay's first rule rather than its third. Losing it costs a
- * session that migrates between pooled accounts its whole prefix: the upstream
- * cache is per account.
- *
- * Measured, not assumed — `test/affinity-wire.test.ts` dumps both bodies:
- * openai-completions carries `prompt_cache_key: <sessionId>` (and
- * `prompt_cache_retention: "24h"`) under PI_CACHE_RETENTION=long, so the body
- * field alone would name the conversation; anthropic-messages carries no
- * `prompt_cache_key` at all, and pi-ai hardcodes `x-session-affinity` there up
- * to 0.85.1, which this relay does not read. Messages traffic therefore rests
- * on the relay's prefix fallback until 0.87, where `sessionAffinityFormat`
- * starts being read on that dialect too and the same `openrouter` value lands
- * as `x-session-id`.
- *
- * The field is re-declared below rather than taken from
- * `AnthropicMessagesCompat` so the pin does not depend on the host's pi-ai
- * version: 0.85.1 ignores a value it never types, and the cost of an ignored
- * header is zero. Pin now rather than later — the cost of forgetting is
- * silently re-billed Claude prefixes.
- */
+// Pi sends x-session-id in the openrouter format. Codex accepts a cache key
+// without the public OpenAI retention fields.
+const codexCompat = {
+  sessionAffinityFormat: "openrouter",
+  supportsLongCacheRetention: false,
+  supportsStrictMode: true,
+} as const
+
 function affinityPin() {
   return {
     sendSessionAffinityHeaders: true as const,
@@ -684,6 +665,15 @@ export function toPengepulModels(
       }
     }
 
+    if (model.dialect === "openai-responses") {
+      return {
+        ...shared,
+        api: "openai-responses" as const,
+        thinkingLevelMap: model.thinkingLevelMap,
+        compat: { ...model.responsesCompat, ...codexCompat },
+      }
+    }
+
     return {
       ...shared,
       api: "openai-completions" as const,
@@ -697,7 +687,8 @@ export function toPengepulModels(
 export function isPengepulModelEntry(model: Model<Api>): model is PengepulModelEntry {
   return (
     model.provider === PENGEPUL_PROVIDER_ID &&
-    (model.api === "anthropic-messages" || model.api === "openai-completions")
+    (model.api === "anthropic-messages" || model.api === "openai-completions" ||
+      (model.api === "openai-responses" && dialectForModelId(model.id) === "openai-responses"))
   )
 }
 
@@ -713,10 +704,15 @@ export function restampRelayBase(
   models: readonly PengepulModelEntry[],
   relayBase: string,
 ): PengepulModelEntry[] {
-  return models.map((model) => ({
-    ...model,
-    baseUrl: baseUrlForDialect(relayBase, model.api),
-  }))
+  return models.map((model) => {
+    const api = dialectForModelId(model.id)
+    const baseUrl = baseUrlForDialect(relayBase, api)
+    if (api === "openai-responses") {
+      const stored = model.api === api ? model.compat : undefined
+      return { ...model, api, baseUrl, compat: { ...stored, ...codexCompat } }
+    }
+    return { ...model, baseUrl }
+  })
 }
 
 /** Picker label: the bare model part of a relay id, suffixed. `anthropic/claude-opus-5` -> `claude-opus-5 (pengepul)`. */

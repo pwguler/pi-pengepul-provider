@@ -52,6 +52,10 @@ function createBuiltinLookup(): (id: string, dialect: string) => ReturnType<type
   }
 
   return (id, dialect) => {
+    if (dialect === "openai-responses") {
+      const native = getBuiltinModel("openai-codex", id.replace(/^codex\//i, "") as never)
+      if (native) return { ...metaFromModel(native), responsesCompat: native.compat }
+    }
     for (const form of catalogIdForms(id)) {
       const candidates: Array<Entry | undefined> = [
         exact.get(form),

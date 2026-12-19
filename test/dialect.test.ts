@@ -17,16 +17,18 @@ describe("dialectForModelId", () => {
     expect(dialectForModelId("anthropic/claude-opus-5")).toBe("anthropic-messages");
   });
 
-  test("routes gpt-*, codex-* and o<N> bare ids to OpenAI Chat Completions", () => {
-    expect(dialectForModelId("gpt-5.4")).toBe("openai-completions");
-    expect(dialectForModelId("gpt-5.1-mini")).toBe("openai-completions");
-    expect(dialectForModelId("codex-mini")).toBe("openai-completions");
-    expect(dialectForModelId("o3")).toBe("openai-completions");
-    expect(dialectForModelId("o4-mini")).toBe("openai-completions");
+  test("routes gpt-*, codex-* and o<N> bare ids to OpenAI Responses", () => {
+    expect(dialectForModelId("codex/gpt-6.3-astra")).toBe("openai-responses");
+    expect(dialectForModelId("gpt-5.4")).toBe("openai-responses");
+    expect(dialectForModelId("gpt-5.1-mini")).toBe("openai-responses");
+    expect(dialectForModelId("codex-mini")).toBe("openai-responses");
+    expect(dialectForModelId("o3")).toBe("openai-responses");
+    expect(dialectForModelId("o4-mini")).toBe("openai-responses");
   });
 
   test("routes any other <provider>/<model> prefix to OpenAI Chat Completions", () => {
     expect(dialectForModelId("groq/llama-3.3-70b-versatile")).toBe("openai-completions");
+    expect(dialectForModelId("openrouter/gpt-6.3-astra")).toBe("openai-completions");
     expect(dialectForModelId("opencode/foo")).toBe("openai-completions");
   });
 

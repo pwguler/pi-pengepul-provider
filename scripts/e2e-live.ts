@@ -18,11 +18,10 @@
  *   bun scripts/e2e-live.ts
  */
 
-import { streamSimple } from "@earendil-works/pi-ai/compat"
 import type { Api, Context, Model, Provider } from "@earendil-works/pi-ai"
 
 import loadExtension from "../extensions/index.ts"
-import { baseUrlForDialect } from "../extensions/dialect.ts"
+import { baseUrlForDialect, dialectForModelId } from "../extensions/dialect.ts"
 
 const redactKey = (key: string | undefined) =>
   key ? `${key.slice(0, 8)}…${key.slice(-4)}` : "(none)"
@@ -125,7 +124,7 @@ let final
 let served: string | undefined
 for (const candidate of candidates) {
   if (!candidate) continue
-  const api = candidate.api === "anthropic-messages" ? "anthropic-messages" : "openai-completions"
+  const api = dialectForModelId(candidate.id)
   // The per-model base URL is the dialect split; re-derive it here so the
   // script proves the split rather than trusting the catalog entry.
   const model = {
@@ -139,7 +138,7 @@ for (const candidate of candidates) {
   final = undefined
   let failed: string | undefined
 
-  for await (const event of streamSimple(model, context, { apiKey: auth.auth.apiKey })) {
+  for await (const event of provider.streamSimple(model, context, { apiKey: auth.auth.apiKey })) {
     if (event.type === "text_delta") {
       text += event.delta
       process.stdout.write(event.delta)

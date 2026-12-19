@@ -13,7 +13,7 @@ The scheme, host, and port a client reaches the relay on, without `/v1`; each wi
 _Avoid_: endpoint, host, URL
 
 **Dialect**:
-One of the two wire protocols the relay serves — Anthropic Messages or OpenAI Chat Completions — chosen per model id.
+The request and response format selected per model ID. The provider supports Anthropic Messages, OpenAI Responses and OpenAI Chat Completions.
 _Avoid_: protocol, format, API type
 
 **Catalog**:
@@ -31,7 +31,7 @@ _Avoid_: config, token, secrets
 ## Relationships
 
 - A **Relay** holds one or more **Pools**, one per upstream provider.
-- One **Relay base** serves both **Dialects**; the **Catalog** tells which model id speaks which.
+- One **Relay base** serves all three **Dialects**; the **Catalog** tells which model id speaks which.
 - A **Credential** binds one API key to one **Relay base**; the `PENGEPUL_*` environment variables override either field.
 - The **Catalog** is per **Relay**; moving the base re-points every model in it.
 

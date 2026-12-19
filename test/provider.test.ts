@@ -53,21 +53,21 @@ const interaction = (answers: string[]): ProviderAuthInteraction => ({
 });
 
 interface Publication {
-  persist?: { models: readonly Model<"anthropic-messages" | "openai-completions">[]; checkedAt?: number } | null;
+  persist?: { models: readonly Model<"anthropic-messages" | "openai-completions" | "openai-responses">[]; checkedAt?: number } | null;
   update?: () => void;
 }
 
 interface RefreshHarness {
   context: RefreshModelsContext;
   publications: Publication[];
-  models: () => readonly Model<"anthropic-messages" | "openai-completions">[];
+  models: () => readonly Model<"anthropic-messages" | "openai-completions" | "openai-responses">[];
 }
 
 function refreshHarness(
   provider: Provider,
   input: {
     credential?: PengepulApiKeyCredential;
-    stored?: readonly Model<"anthropic-messages" | "openai-completions">[];
+    stored?: readonly Model<"anthropic-messages" | "openai-completions" | "openai-responses">[];
     allowNetwork: boolean;
     signal?: AbortSignal;
   },
@@ -89,7 +89,7 @@ function refreshHarness(
   return {
     context,
     publications,
-    models: () => provider.getModels() as readonly Model<"anthropic-messages" | "openai-completions">[],
+    models: () => provider.getModels() as readonly Model<"anthropic-messages" | "openai-completions" | "openai-responses">[],
   };
 }
 
@@ -440,6 +440,7 @@ describe("refreshModels: stored catalog", () => {
     expect(calls).toBe(0);
     expect(refresh.models()[0]?.baseUrl).toBe("http://moved:8317");
     expect(refresh.models()[1]?.baseUrl).toBe("http://moved:8317/v1");
+    expect(refresh.models()[1]?.api).toBe("openai-responses");
   });
 
   test("restores from the store without persisting again", async () => {
