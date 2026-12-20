@@ -829,6 +829,21 @@ describe("toPengepulModels", () => {
     ]);
   });
 
+  test("Command Code models retain the relay's x-session-id affinity format", () => {
+    const id = "commandcode/deepseek/deepseek-v4.1-flash";
+    const models = modelsFromApiResponse({
+      object: "list",
+      data: [{ id, object: "model", owned_by: "commandcode" }],
+    });
+    const entry = toPengepulModels(models, "http://127.0.0.1:8317")
+      .find((model) => model.id === id);
+    expect(entry?.api).toBe("openai-completions");
+    expect(entry?.compat).toMatchObject({
+      sendSessionAffinityHeaders: true,
+      sessionAffinityFormat: "openrouter",
+    });
+  });
+
   test("Anthropic models declare the lifetimes the cache warmer schedules against", () => {
     // pi only warms a cache entry whose lifetime the model resolves
     // (`cache-warmer.js` `getPromptCacheTtlMs` reads `model.promptCache[tier]`),
